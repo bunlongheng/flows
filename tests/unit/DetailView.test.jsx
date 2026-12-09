@@ -158,7 +158,7 @@ describe("read-only demo view", () => {
   const KEPT = [/^play$/i, /^steps$/i, /^notes$/i, /^share$/i];
 
   it("gives a visitor the reading controls and nothing that edits", () => {
-    setup({ canEdit: false, isPublic: true, canUndo: true, canRedo: true, onArrange: vi.fn(), onRestored: vi.fn(), onSetLocks: vi.fn(), onDeleteDiagram: vi.fn(), shareSlug: "x", shareUrl: "u" });
+    setup({ canEdit: false, isPublic: true, canUndo: true, canRedo: true, onArrange: vi.fn(), onSetLocks: vi.fn(), onDeleteDiagram: vi.fn(), shareSlug: "x", shareUrl: "u" });
     for (const name of EDIT_ONLY) expect(screen.queryByRole("button", { name }), String(name)).toBeNull();
     for (const name of KEPT) expect(screen.getByRole("button", { name }), String(name)).toBeInTheDocument();
     // The code panel is the owner's. Share already opens the download, and a
@@ -409,16 +409,16 @@ describe("current panel", () => {
 
   // Arrows, Legend and History left the owner header for this panel (owner 2026-10-14).
   const withShow = () => {
-    const setShowArrows = vi.fn(), setShowHistoryPanel = vi.fn();
+    const setShowArrows = vi.fn();
     setup({
       nodes: [{ ...nodes[0], data: { ...nodes[0].data, sunset: true } }], current: { speed: 1, amount: 10 }, onCurrentChange: vi.fn(),
-      showArrows: true, setShowArrows, showLegend: true, setShowLegend: vi.fn(), onRestored: vi.fn(), setShowHistoryPanel,
+      showArrows: true, setShowArrows, showLegend: true, setShowLegend: vi.fn(),
     });
-    return { setShowArrows, setShowHistoryPanel };
+    return { setShowArrows };
   };
 
-  it("the settings panel holds the Arrows and Legend switches and the History row", () => {
-    const { setShowArrows, setShowHistoryPanel } = withShow();
+  it("the settings panel holds the Arrows and Legend switches, and no History row", () => {
+    const { setShowArrows } = withShow();
     fireEvent.click(screen.getByRole("button", { name: /control the current/i }));
     const panel = within(screen.getByTestId("current-panel"));
     const arrows = panel.getByRole("switch", { name: "Arrows" });
@@ -426,9 +426,7 @@ describe("current panel", () => {
     fireEvent.click(arrows);
     expect(setShowArrows).toHaveBeenCalledTimes(1);
     expect(panel.getByRole("switch", { name: "Legend" })).toBeInTheDocument();
-    fireEvent.click(panel.getByRole("button", { name: /History/ }));
-    expect(setShowHistoryPanel).toHaveBeenCalledWith(true);
-    expect(screen.queryByTestId("current-panel")).toBeNull();
+    expect(panel.queryByRole("button", { name: /History/ })).toBeNull();
   });
 
   it("the owner header no longer carries Arrows, Legend or History", () => {

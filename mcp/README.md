@@ -22,9 +22,6 @@ immediately. Speaks MCP over stdio; logs go to stderr only.
 | `list_trash` | none | `{ count, trashed: [{ id, title, slug, deleted_at, update_reason, nodes, edges }] }` - newest first, max 200 |
 | `list_services` | none | `{ count, services: [{ key, label, sub }] }` - every valid catalog id |
 | `get_diagram_schema` | none | `{ rules, example }` - field shapes, rules and a complete example with notes |
-| `list_versions` | `id` | `{ id, url, versions: [{ id, kind, reason, saved_at, title, node_count, edge_count }] }` - newest first, max 50 |
-| `get_version` | `id`, `version_id` | the summary fields plus `nodes`, `edges`, `pattern`, `description`, `view_state` |
-| `restore_version` | `id`, `version_id` | `{ id, url, restored, saved_at, title }` |
 
 `url` is `<APP_URL>/?id=<uuid>`. `share_url` is `<APP_URL>/?id=<uuid>`,
 the link to hand to people. `gif_url` is the animated diagram as an image,
@@ -36,7 +33,7 @@ Alter an existing diagram with `update_flow` instead of creating a v2. Both
 locks are off on a new flow, so you can trash one you just created: the owner
 turns a lock on in the app for a flow that must not change. While the delete
 lock (`locked`) is on, `delete_flow` refuses it; while the edit lock
-(`edit_locked`) is on, `update_flow` and `restore_version` refuse it.
+(`edit_locked`) is on, `update_flow` refuses it.
 `lock_flow` can only turn a lock on. Only the owner turns one off, in the app:
 if you need to change or trash a locked flow, stop and ask.
 
@@ -44,13 +41,6 @@ A diagram made for a repo (a README, a PR, a repo audit) belongs under the
 gallery's Linked tab, not My Diagrams: pass `linked: true` to `create_flow`, or
 title it `owner/repo - ...` and it is Linked on its own. The row carries a
 `linked` tag.
-
-Every `update_flow` (and `restore_version`) keeps the diagram state from
-before that write as a version. `list_versions` shows the history for one
-flow, newest first, with the `reason` that write was given; `get_version`
-pulls one in full; `restore_version` puts it back live and is itself
-versioned, so a restore is always safe to undo. Refused on an edit-locked
-diagram, same as `update_flow`.
 
 ### Node and edge shapes
 
