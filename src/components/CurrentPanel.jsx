@@ -20,7 +20,7 @@ import { SIZINGS } from '../card-size.js'
 // same row, so a picture plays the current that diagram was left running at
 // (src/view-state.js, lib/render-gif.js).
 //
-// The Show section holds the Arrows and Legend switches and the History row
+// The Show section holds the Arrows and Legend switches
 // that used to be header buttons (owner 2026-10-14).
 
 const caption = { ...PANEL_CAPTION, marginBottom: 8 }
@@ -70,7 +70,7 @@ const StepRow = ({ label, values, value, format, onPick }) => {
 }
 
 // A Show row: label and 1 line of help on the left, then a switch (SwitchRow)
-// or a chevron (LinkRow) on the right.
+// on the right.
 const showRow = { display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '6px 0', border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }
 const showText = (label, sub) => (
   <span style={{ flex: 1, minWidth: 0 }}>
@@ -88,21 +88,13 @@ function SwitchRow({ on, label, sub, onClick }) {
     </button>
   )
 }
-function LinkRow({ label, sub, onClick }) {
-  return (
-    <button type="button" onClick={onClick} style={showRow}>
-      {showText(label, sub)}
-      <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#8a94a6" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
-    </button>
-  )
-}
 
 // 2 sliders: 1 sizes the card title and subtitle together at the default
 // ratio, the other sizes the line badges on their own (view_state.fonts).
 const half = n => Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(n * 2) / 2))
 const scaled = v => ({ title: half(v), sub: half(v * FONT_DEFAULT.sub / FONT_DEFAULT.title) })
 
-export function CurrentPanel({ value, onChange, onClose, pattern, description, sizing, onSizing, fonts, onFonts, layout, onLayout, showArrows, onArrows, showLegend, onLegend, hasLegend, onHistory }) {
+export function CurrentPanel({ value, onChange, onClose, pattern, description, sizing, onSizing, fonts, onFonts, layout, onLayout, showArrows, onArrows, showLegend, onLegend, hasLegend }) {
   const speed = value?.speed ?? CURRENT_DEFAULT.speed
   const amount = value?.amount ?? CURRENT_DEFAULT.amount
 
@@ -142,12 +134,11 @@ export function CurrentPanel({ value, onChange, onClose, pattern, description, s
         </>}
       </section>
 
-      {(onArrows || (onLegend && hasLegend) || onHistory) && (
+      {(onArrows || (onLegend && hasLegend)) && (
         <section style={block}>
           <div style={caption}>Show</div>
           {onArrows && <SwitchRow on={showArrows} label="Arrows" sub="Which way each line goes" onClick={() => onArrows(v => !v)} />}
           {onLegend && hasLegend && <SwitchRow on={showLegend} label="Legend" sub="What the colours and dashes mean" onClick={() => onLegend(v => !v)} />}
-          {onHistory && <LinkRow label="History" sub="Earlier versions, restore any" onClick={onHistory} />}
         </section>
       )}
 

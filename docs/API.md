@@ -135,7 +135,7 @@ A private create adds `share_note` explaining that recipients get a 404 until it
 | `{ "view_state": { panels, badge, start, current, sizing, fonts, layout, level } }` | `fonts` and `layout` as on create (text sizes in px; `{ box, gap, vgap }`). Panels from `steps`, `share`, `notes-off`, `arrows-off`, `legend-off`, `badge-x-off`, `tags-above` (the `-off` flags are **inverted on purpose**: notes show by default, so the flag's job is to hide them, and an absent flag has to keep meaning "shown" for every row written before the toggle existed); badge from `dark, silver, color, plain`; `start: { x, y }` is the owner's hand-placed spot for the "Start here" pill (omit or send `view_state` without it to go back to automatic placement); `current: { speed, amount }` is how the current runs, per diagram - `speed` is 0.5, 1, 1.5 or 2 and multiplies the clock, `amount` is the TOTAL small dots over the whole diagram from 20, 50, 100, 200, 500, 1000, 2000, 5000 (the owner sets both by clicking the Start pill; omitted from the row while it is the default 1x / 20). Returns `{ id, view_state }`. `lanes` is the swimlane configuration: rows `[{ id, title, y, h, color?, size? }]` or columns `[{ id, title, x, w, color?, size? }]` or free panels `[{ id, title, x, y, w, h, color?, size? }]` (each drawn at its own box grown to the cards whose centre is inside it, never packed, moved and sized freely on the canvas), 1 kind per diagram, max 24, thinnest 80, packed with 40 px gaps, each band drawn to end 36 px past the last card (and note) inside it so notes on or off always pad nicely, `size` the title in px (10 to 40, default 13); a lane may carry `sections` (2 to 8 of `{ id, title, at, color? }`) to split its 1 band into titled bands across its other axis, 40 px apart for the same visual separation 2 lanes get: `at` is where a section starts (the x in a row lane) and the one before it ends 40 px short of that, so set `at` 140 px past the last card of the section before it; a split lane draws no band of its own and shows its sections' titles instead of its own; `[]` clears them and a body without the key keeps the stored lanes. With lanes on, no Start pill is drawn. **This branch REPLACES the canvas half of `view_state`**, which is right for the canvas (it sends the whole thing every save) and a trap for anything else: send `panels` alone and the stored `badge` and `start` are gone. `lanes` is the exception and is kept when the key is absent. The MCP `update_flow { view }` merges key by key instead. |
 | `{ "is_public": true|false }` | Publishes or hides. Returns `{ id, is_public }`. |
 | `{ "thumbnail": "data:image/jpeg;base64,..." }` | The app's fit-view capture of the canvas for the gallery tile, under 300 KB. Returns `{ id, thumbnail_at }`. An agent rewrite of nodes or edges drops it until the owner opens the flow again. |
-| `{ "locked": true|false, "edit_locked": true|false }` | Flips either lock (a key left off leaves that lock alone). Returns `{ id, locked, edit_locked }`. A new flow starts with both locks off; the owner turns one on for a flow that must not change. `locked` is the delete lock: while on, delete is `409` for everyone, the owner included. `edit_locked` is the edit lock: while on, agents (MCP `update_flow`, `restore_version`) cannot change the flow; the owner's own edits through this session-gated PATCH never answer to it. Only the owner session flips a lock off; MCP `lock_flow` can only turn one on. |
+| `{ "locked": true|false, "edit_locked": true|false }` | Flips either lock (a key left off leaves that lock alone). Returns `{ id, locked, edit_locked }`. A new flow starts with both locks off; the owner turns one on for a flow that must not change. `locked` is the delete lock: while on, delete is `409` for everyone, the owner included. `edit_locked` is the edit lock: while on, agents (MCP `update_flow`) cannot change the flow; the owner's own edits through this session-gated PATCH never answer to it. Only the owner session flips a lock off; MCP `lock_flow` can only turn one on. |
 
 Anything else is `400`. Trashed rows are `404`.
 
@@ -144,33 +144,6 @@ Anything else is `400`. Trashed rows are `404`.
 A delete-locked diagram is `409` until the owner unlocks it. A new flow is not locked, so an agent can clean up what it just created.
 
 `DELETE /api/flows/:id` stamps `deleted_at` and returns `{ deleted, recoverable: true }`. The row leaves every list and every shared link but stays in the table. `DELETE /api/flows/:id?purge=1` permanently removes a row that is already in trash and returns `{ purged }`. There is no HTTP restore; use the MCP `restore_flow` tool.
-
-### History (owner session only)
-
-Every content change writes a version of the diagram from just before that write, and layout-only saves (a drag, an Arrange) are coalesced to at most one per 10 minutes so nudging a node repeatedly does not spam the history, unless the write gave a reason (a restore always does); a real content change (nodes, edges, title, pattern, description) is always kept. A `kind` of `layout` means only position/size/iconSize/edge geometry changed; anything else is `content`. 50 versions are kept per flow, oldest dropped.
-
-```bash
-curl https://flows-bheng.vercel.app/api/flows/<id>/versions \
-  -H "Cookie: sd_session=<session>"
-```
-
-Returns `{ versions: [{ id, kind, reason, saved_at, title, node_count, edge_count }] }`, newest first, max 50. `reason` is whatever was passed to the write that this version predates (`update_flow`'s `reason`, for example), so it reads as a trail of what each version undoes.
-
-```bash
-curl https://flows-bheng.vercel.app/api/flows/<id>/versions/<vid> \
-  -H "Cookie: sd_session=<session>"
-```
-
-Returns one version in full: the summary fields above plus `nodes`, `edges`, `pattern`, `description`, `view_state`.
-
-```bash
-curl -X POST https://flows-bheng.vercel.app/api/flows/<id>/versions/<vid>/restore \
-  -H "Cookie: sd_session=<session>"
-```
-
-Puts that version back as the live diagram and returns `{ restored, saved_at, title }`. The write goes through the same versioning as any other, so the state it replaces is kept and a restore can itself be undone. A delete-locked diagram is `409`, same as delete (the owner's restore answers to the delete lock; an agent's restore through MCP answers to the edit lock).
-
-All 3 routes `404` on an id that is not the owner's, is in trash, or (for the last 2) a version id that does not belong to the diagram.
 
 ## Environment variables
 

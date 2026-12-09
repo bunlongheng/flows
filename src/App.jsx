@@ -289,7 +289,6 @@ export default function App() {
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiThinking, setAiThinking] = useState(false)
   const [showSharePanel, setShowSharePanel] = useState(false)
-  const [showHistoryPanel, setShowHistoryPanel] = useState(false)
   const [showSteps, setShowSteps] = useState(false)
   // Notes show unless a diagram has been toggled off - see 'notes-off' below.
   const [showNotes, setShowNotes] = useState(true)
@@ -698,8 +697,7 @@ export default function App() {
     )))
   }, [canAI, view, onLabelMove, onEndMove, onBendMove, onLabelEdit])
 
-  // Node/edge mapping shared by opening a diagram and restoring a history
-  // version: carries brand fields into node data, keeps a saved layout as-is,
+  // Node/edge mapping used when opening a diagram: carries brand fields into node data, keeps a saved layout as-is,
   // and auto-arranges as a fan only when nothing was saved.
   function buildDiagramNodesEdges(d) {
     const raw = d.data.nodes || []
@@ -1733,26 +1731,6 @@ export default function App() {
   // site card, because the share page and the OG renderer both refuse unlisted
   // designs. So sharing publishes first: one deliberate act, and the recipient
   // gets a working link with a real card. Mirrors the diagrams app.
-  // A restore overwrites the live diagram (see lib/versions.js), so pull the
-  // fresh row and show it exactly as opening the diagram would - same mapping,
-  // fit to the screen once it lands. Unlike openDiagram this never touches
-  // history, panels or the URL: the canvas just catches up to what the DB
-  // now says.
-  async function onRestored() {
-    if (!activeDiagram?.id) return
-    try {
-      const r = await fetch(`/api/flows/${activeDiagram.id}`, { credentials: 'include' })
-      if (!r.ok) return
-      const d = rowToDiagram(await r.json())
-      setActiveDiagram(d)
-      setDiagrams(ds => ds.map(x => (x.id === d.id ? d : x)))
-      const { nodes: n, edges: e } = buildDiagramNodesEdges(d)
-      setNodes(n)
-      setEdges(e)
-      setTimeout(() => rfInstance.current?.fitView({ padding: 0.15, duration: 400 }), 60)
-    } catch { /* the History panel still shows the new row even if this fails */ }
-  }
-
   async function ensureShareable() {
     if (!canAI || !activeDiagram?.id || activeDiagram.is_public) return
     try {
@@ -2159,8 +2137,6 @@ export default function App() {
       onBack={backToGallery}
       rfInstance={rfInstance} flashZoomHud={flashZoomHud} zoomHudRef={zoomHudRef}
       showSharePanel={showSharePanel} setShowSharePanel={setShowSharePanel}
-      showHistoryPanel={showHistoryPanel} setShowHistoryPanel={setShowHistoryPanel}
-      onRestored={canAI && activeDiagram?.id ? onRestored : undefined}
       showSteps={showSteps} setShowSteps={setShowSteps}
       showNotes={showNotes} setShowNotes={setShowNotes}
       showArrows={showArrows} setShowArrows={setShowArrows} showBadgeX={showBadgeX} tagsAbove={tagsAbove}

@@ -29,22 +29,6 @@ import { PanelResizer } from '../components/PanelResizer.jsx'
 const BETA = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('beta') === '1'
 
 
-// History row time: fresh saves read as "4 min ago"; once the wall clock has
-// rolled past midnight the day is worth naming again, so "yesterday 14:02".
-function versionTime(iso) {
-  const d = new Date(iso)
-  const now = new Date()
-  const minutes = Math.floor((now.getTime() - d.getTime()) / 60000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes} min ago`
-  const hhmm = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })
-  if (d.toDateString() === now.toDateString()) return `${Math.floor(minutes / 60)} hr ago`
-  const yesterday = new Date(now)
-  yesterday.setDate(now.getDate() - 1)
-  if (d.toDateString() === yesterday.toDateString()) return `yesterday ${hhmm}`
-  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hhmm}`
-}
-
 // One tile in the floating action pill, lit while whatever it opens is open.
 // The owner's bar writes these by hand; the visitor's bar is built from this so
 // a reading control looks and behaves the same for whoever is looking at it.
@@ -164,9 +148,6 @@ export function DetailView({
   onBack,
   rfInstance: rfInstanceRef, flashZoomHud, zoomHudRef,
   showSharePanel, setShowSharePanel,
-  // Owner only: undefined for anyone else, same as onSetLocks below - one
-  // gate, not two.
-  showHistoryPanel, setShowHistoryPanel, onRestored,
   showSteps, setShowSteps,
   showNotes, setShowNotes,
   showArrows = true, setShowArrows, showBadgeX = true, tagsAbove = false,
@@ -278,7 +259,7 @@ export function DetailView({
   useEffect(() => { setCurrentOpen(false) }, [activeDiagram?.id])
   // Never 2 panels at once (owner rule 2026-10-09): opening one closes whichever
   // was open, so the latest opened is the only one on screen.
-  const openPanels = { share: showSharePanel, history: showHistoryPanel, card: !!cardId, step: !!stepId, current: currentOpen, band: bandPick?.key || null }
+  const openPanels = { share: showSharePanel, card: !!cardId, step: !!stepId, current: currentOpen, band: bandPick?.key || null }
   const prevPanels = useRef(openPanels)
   useEffect(() => {
     const prev = prevPanels.current
@@ -287,14 +268,13 @@ export function DetailView({
     if (!fresh.length) return
     const keep = fresh[fresh.length - 1]
     if (keep !== 'share' && showSharePanel) setShowSharePanel(false)
-    if (keep !== 'history' && showHistoryPanel) setShowHistoryPanel(false)
     if (keep !== 'card' && cardId) setCardId(null)
     if (keep !== 'step' && stepId) setStepId(null)
     if (keep !== 'current' && currentOpen) setCurrentOpen(false)
     if (keep !== 'band' && bandPick) onPaneTap?.()
     // Reacts to a panel opening, nothing else; the setters are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSharePanel, showHistoryPanel, cardId, stepId, currentOpen, bandPick?.key])
+  }, [showSharePanel, cardId, stepId, currentOpen, bandPick?.key])
   useEffect(() => {
     if (!cardId && !stepId && !currentOpen) return
     const onKeyDown = e => { if (e.key === 'Escape') { setCardId(null); setStepId(null); setCurrentOpen(false) } }
@@ -568,48 +548,8 @@ export function DetailView({
     const t = setTimeout(fitNow, 60)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSteps, showSharePanel, showHistoryPanel, cardOpen, currentOpen])
+  }, [showSteps, showSharePanel, cardOpen, currentOpen])
 
-  // History panel: fetch the list on open, and again after every restore - a
-  // restore is itself versioned, so the fresh top row is always what just ran.
-  const [versions, setVersions] = useState([])
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [historyError, setHistoryError] = useState(null)
-  const [restoringId, setRestoringId] = useState(null)
-  const [restoreError, setRestoreError] = useState(null)
-  function loadVersions() {
-    if (!activeDiagram?.id) return
-    setHistoryLoading(true)
-    setHistoryError(null)
-    fetch(`/api/flows/${activeDiagram.id}/versions`, { credentials: 'include' })
-      .then(r => { if (!r.ok) throw new Error(); return r.json() })
-      .then(data => setVersions(data.versions || []))
-      .catch(() => setHistoryError('Could not load history'))
-      .finally(() => setHistoryLoading(false))
-  }
-  useEffect(() => {
-    if (!showHistoryPanel) return
-    setRestoreError(null)
-    loadVersions()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showHistoryPanel])
-
-  function handleRestore(v) {
-    if (restoringId || !activeDiagram?.id) return
-    if (!window.confirm(`Restore the version from ${versionTime(v.saved_at)}? The current diagram is kept in history.`)) return
-    setRestoringId(v.id)
-    setRestoreError(null)
-    fetch(`/api/flows/${activeDiagram.id}/versions/${v.id}/restore`, { method: 'POST', credentials: 'include' })
-      .then(async r => {
-        const body = await r.json().catch(() => ({}))
-        if (r.status === 409) { setRestoreError(body.detail || body.error || 'This diagram is locked'); return }
-        if (!r.ok) { setRestoreError('Could not restore that version'); return }
-        onRestored?.()
-        loadVersions()
-      })
-      .catch(() => setRestoreError('Could not restore that version'))
-      .finally(() => setRestoringId(null))
-  }
   return (
     // Pinned to the viewport edges, not sized in vw/dvh: in an iOS Home Screen
     // app held sideways, 100vw can come up short of the screen and the body shows
@@ -1275,70 +1215,9 @@ export function DetailView({
 
         </div>
 
-        {/* History panel (right side): every saved version, newest first */}
-        {showHistoryPanel && (
-          <div className="sd-history-panel" style={PANEL}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <div style={PANEL_CAPTION}>History</div>
-              <button onClick={() => setShowHistoryPanel(false)} aria-label="Close" style={PANEL_CLOSE}>✕</button>
-            </div>
-
-            {historyLoading && (
-              <div style={{ padding: '0 0 16px', fontSize: 13, color: '#6b7280' }}>Loading...</div>
-            )}
-
-            {!historyLoading && historyError && (
-              <div style={{ padding: '0 0 16px', fontSize: 13, color: '#dc2626' }}>{historyError}</div>
-            )}
-
-            {!historyLoading && !historyError && versions.length === 0 && (
-              <div style={{ padding: '0 0 16px', fontSize: 13, color: '#6b7280', lineHeight: 1.6 }}>
-                No versions yet. Every change from here on is kept.
-              </div>
-            )}
-
-            {!historyLoading && !historyError && restoreError && (
-              <div style={{ padding: '0 0 12px', fontSize: 12, color: '#dc2626', lineHeight: 1.5 }}>{restoreError}</div>
-            )}
-
-            {!historyLoading && versions.map(v => {
-              const isLayout = v.kind === 'layout'
-              const showTitle = v.title && v.title !== activeDiagram?.title
-              return (
-                <div key={v.id} style={{ padding: '12px 0', borderTop: '1px solid #e2e8f0' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#1a2129' }}>{versionTime(v.saved_at)}</span>
-                    <span style={{
-                      fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em',
-                      padding: '2px 8px', borderRadius: 999,
-                      background: isLayout ? '#f1f5f9' : '#eff6ff',
-                      color: isLayout ? '#475569' : '#2563eb',
-                      border: `1px solid ${isLayout ? '#e2e8f0' : '#bfdbfe'}`,
-                    }}>{isLayout ? 'Layout' : 'Content'}</span>
-                    {/* Restore sits on the time line, pushed to the right, so a
-                        row is 2 lines and the list shows twice as many versions. */}
-                    <button
-                      onClick={() => handleRestore(v)}
-                      disabled={!!restoringId}
-                      style={{
-                        marginLeft: 'auto', padding: '4px 12px', border: '1px solid #e4e6e8', borderRadius: 8,
-                        background: restoringId === v.id ? '#f4f5f7' : '#ffffff', cursor: restoringId ? 'not-allowed' : 'pointer',
-                        fontSize: 12, fontWeight: 600, fontFamily: 'inherit', color: '#1a2129',
-                      }}
-                    >{restoringId === v.id ? 'Restoring...' : 'Restore'}</button>
-                  </div>
-                  {showTitle && <div style={{ fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 2 }}>{v.title}</div>}
-                  {v.reason && <div style={{ fontSize: 11.5, color: '#6b7280', marginBottom: 6, lineHeight: 1.4 }}>{`Before: ${v.reason}`}</div>}
-                  <div style={{ fontSize: 11, color: '#94a3b8' }}>{`${v.node_count} node${v.node_count === 1 ? '' : 's'}, ${v.edge_count} edge${v.edge_count === 1 ? '' : 's'}`}</div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-
         {/* Card panel (right side): a clicked card's name, info, note and
             every connection, read-only. Desktop and iPad only - never a phone -
-            and never alongside Share or History (owner rule 2026-10-08). */}
+            and never alongside Share (owner rule 2026-10-08). */}
         {/* Colour panel (right side): a picked panel or section, owner only. */}
         {bandPick && onBandColor && !phone && (
           <BandPanel band={bandPick} onColor={onBandColor} />
@@ -1356,14 +1235,13 @@ export function DetailView({
 
         {/* Current panel (right side): the speed and the number of small dots,
             opened by clicking the Start here pill. Owner only, and never
-            alongside Share or History - the same 1 extra panel slot. It also
-            holds the Arrows and Legend switches and the History row. */}
+            alongside Share - the same 1 extra panel slot. It also
+            holds the Arrows and Legend switches. */}
         {currentOpen && !card && !narrow && onCurrentChange && (
           <CurrentPanel value={current} onChange={onCurrentChange} onClose={() => setCurrentOpen(false)}
             sizing={sizing} onSizing={onSizingChange} fonts={fonts} onFonts={onFontsChange} layout={layout} onLayout={onLayoutChange}
             pattern={activeDiagram?.pattern} description={activeDiagram?.description}
-            showArrows={showArrows} onArrows={setShowArrows} showLegend={showLegend} onLegend={setShowLegend} hasLegend={legend.length > 0}
-            onHistory={onRestored ? () => { setCurrentOpen(false); setShowHistoryPanel(true) } : undefined} />
+            showArrows={showArrows} onArrows={setShowArrows} showLegend={showLegend} onLegend={setShowLegend} hasLegend={legend.length > 0} />
         )}
 
         {/* Share panel (right side) */}
@@ -1770,7 +1648,7 @@ export function DetailView({
         /* On phones the fixed-width side panels would crush the canvas, so drop
            them to full-width bottom sheets over the canvas instead. */
         @media (max-width: 640px) {
-          .sd-share-panel, .sd-history-panel {
+          .sd-share-panel {
             position: absolute !important; left: 0 !important; right: 0 !important;
             bottom: 0 !important; top: auto !important; width: 100% !important;
             max-height: 60vh; z-index: 20; border: none !important;

@@ -1,6 +1,5 @@
 // Every card whose border fights its own tile (lib/logo-color.js tileColor).
-// Must print 0, like check:overlaps. --fix writes the tile colour onto them,
-// snapshotting each flow into flow_versions first.
+// Must print 0, like check:overlaps. --fix writes the tile colour onto them.
 //
 //   npm run check:colors          report, exit 1 on any clash
 //   npm run check:colors -- --fix correct them
@@ -31,10 +30,6 @@ try {
     bad += found.length;
     console.log(`${r.title}\n  ${found.join("\n  ")}`);
     if (!FIX) continue;
-    await pool.query(
-      "INSERT INTO flow_versions (flow_id, title, nodes, edges, pattern, description, view_state, reason, kind) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'layout')",
-      [r.id, r.title, JSON.stringify(r.nodes), JSON.stringify(r.edges), r.pattern, r.description, r.view_state, "before border matches tile"],
-    );
     await pool.query("UPDATE flows SET nodes = $1::jsonb, updated_at = now() WHERE id = $2", [JSON.stringify(next), r.id]);
   }
   console.log(`${bad} border${bad === 1 ? "" : "s"} fighting ${bad === 1 ? "its" : "their"} tile${FIX && bad ? " (fixed)" : ""}`);
