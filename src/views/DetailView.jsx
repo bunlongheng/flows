@@ -1114,8 +1114,29 @@ export function DetailView({
             connectionMode="loose" connectionRadius={34} connectionLineType="straight"
             connectionLineStyle={{ stroke: '#2d7ff9', strokeWidth: 2.4 }}
             /* 2 fingers on the trackpad pan the canvas in any direction, the way
-               Sequences and Mindmaps do; pinch or Cmd + wheel zooms. */
-            panOnDrag panOnScroll panOnScrollMode="free" panOnScrollSpeed={1} zoomOnScroll={false} zoomOnDoubleClick={false} minZoom={narrow ? 0.04 : 0.2 / scale} maxZoom={2.5}
+               Sequences and Mindmaps do; pinch or Cmd + wheel zooms. A middle or
+               right drag pans too, as in Mindmaps, so the browser menu stays
+               shut on the canvas (never in a text field). */
+            panOnDrag={[0, 1, 2]}
+            onContextMenu={e => { if (!e.target.closest('input, textarea, [contenteditable="true"]')) e.preventDefault() }}
+            /* React Flow will not pan from a draggable card, so a middle or
+               right drag that starts on one moves the view by hand. */
+            onPointerDown={e => {
+              const rf = rfInstanceRef.current
+              if ((e.button !== 1 && e.button !== 2) || !rf || !e.target.closest('.react-flow__node')) return
+              e.preventDefault()
+              let last = { x: e.clientX, y: e.clientY }
+              const move = ev => {
+                const v = rf.getViewport()
+                rf.setViewport({ x: v.x + ev.clientX - last.x, y: v.y + ev.clientY - last.y, zoom: v.zoom })
+                last = { x: ev.clientX, y: ev.clientY }
+              }
+              const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.style.cursor = '' }
+              window.addEventListener('pointermove', move)
+              window.addEventListener('pointerup', up)
+              document.body.style.cursor = 'grabbing'
+            }}
+            panOnScroll panOnScrollMode="free" panOnScrollSpeed={1} zoomOnScroll={false} zoomOnDoubleClick={false} minZoom={narrow ? 0.04 : 0.2 / scale} maxZoom={2.5}
             proOptions={{ hideAttribution: true }}
           >
             <Background variant="dots" gap={24} size={1} color="#e6e8eb" />
